@@ -1,0 +1,115 @@
+# app/api/reviews.py
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from typing import List
+
+from app.db.database import get_db
+from app.db.models import Review, Book, User, UserRole
+from app.schemas.schemas import ReviewCreateRequest, ReviewUpdateRequest, ReviewResponse
+from app.api.deps import get_current_user
+
+router = APIRouter(prefix="/reviews", tags=["Reviews"])
+
+
+@router.post("/", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
+def create_review(
+        request: ReviewCreateRequest,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user)  # Any logged-in user can review
+):
+    """Create a new review or a reply to an existing review."""
+    # 1. Verify the book exists
+    book = db.query(Book).filter(Book.id == request.book_id).first()
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
+
+    # 2. If it's a reply, verify the parent review exists
+    if request.parent_id:
+        parent = db.query(Review).filter(Review.id == request.parent_id).first()
+        if not parent:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parent review not found")
+
+    new_review = Review(
+        content=request.content,
+        rating=request.rating,
+        parent_id=request.parent_id,
+        user_id=current_user.id,
+        book_id=request.book_id
+    )
+
+    db.add(new_review)
+    db.commit()
+    db.refresh(new_review)
+    return new_review
+
+
+@router.put("/{review_id}", response_model=ReviewResponse)
+def update_review(
+        review_id: int,
+        request: ReviewUpdateRequest,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user)
+):
+    """Update an existing review (Owner only)."""
+    review = db.query(Review).filter(Review.id == review_id).first()
+    if not review:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
+
+    # Enforce Ownership
+    if review.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only edit your own reviews")
+
+    if request.content is not None:
+        review.content = request.content
+    if request.rating is not None:
+        review.rating = request.rating
+
+    db.commit()
+    db.refresh(review)
+    return review
+
+
+@router.delete("/{review_id}", status_code=status.HTTP_200_OK)
+def delete_review(
+        review_id: int,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user)
+):
+    """Delete a review (Owner or Admin/Staff only)."""
+    review = db.query(Review).filter(Review.id == review_id).first()
+    if not review:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
+
+    # Allow if the user owns the review OR if the user is staff/admin
+    is_owner = review.user_id == current_user.id
+    is_privileged = current_user.role in [UserRole.staff, UserRole.admin]
+
+    if not (is_owner or is_privileged):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to delete this review")
+
+    db.delete(review)
+    db.commit()
+    return {"message": "Review deleted successfully"}
+
+
+@router.post("/{review_id}/like", status_code=status.HTTP_200_OK)
+def toggle_like_review(
+        review_id: int,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(get_current_user)
+):
+    """Toggle a like on a review."""
+    review = db.query(Review).filter(Review.id == review_id).first()
+    if not review:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
+
+    # The magic of SQLAlchemy Many-to-Many relationships:
+    if current_user in review.liked_by:
+        review.liked_by.remove(current_user)
+        action = "unliked"
+    else:
+        review.liked_by.append(current_user)
+        action = "liked"
+
+    db.commit()
+    return {"message": f"Review {action} successfully"}
