@@ -54,3 +54,5 @@ async def sqlalchemy_integrity_error_handler(request: Request, exc: IntegrityErr
             "detail": "Data integrity error. This usually means you are trying to use an email or name that already exists."
         },
     )
+
+# End of main.py
