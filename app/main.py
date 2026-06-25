@@ -2,11 +2,13 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.db.database import engine, Base
-from app.api import auth, authors, genres, books, reviews, user
+from app.api import auth, authors, genres, books, reviews, user, admin
 from sqlalchemy.exc import IntegrityError
 from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from app.core.rate_limit import limiter
 
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Book Review & Management API",
@@ -14,14 +16,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
 app.add_middleware(
     CORSMiddleware,
-    # In production, replace "*" with your frontend URL like "https://myfrontend.com"
+    # In production, replace "*" with frontend URL like "https://myfrontend.com"
     allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    # We must explicitly expose our new custom header so the frontend JS can read it!
     expose_headers=["X-Total-Count"]
 )
 
@@ -32,6 +36,7 @@ app.include_router(genres.router, prefix="/api")
 app.include_router(books.router, prefix="/api")
 app.include_router(reviews.router, prefix="/api")
 app.include_router(user.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
 
 @app.get("/api/health")
 def health_check():

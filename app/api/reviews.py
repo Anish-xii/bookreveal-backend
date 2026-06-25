@@ -50,15 +50,16 @@ def update_review(
         db: Session = Depends(get_db),
         current_user: User = Depends(get_current_user)
 ):
-    """Update an existing review (Owner only)."""
+    """Protected: Update a review (Only the owner can do this)."""
     review = db.query(Review).filter(Review.id == review_id).first()
     if not review:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
 
-    # Enforce Ownership
+    # Ensure the user editing the review is the one who wrote it
     if review.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only edit your own reviews")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to edit this review")
 
+    # Apply updates if provided
     if request.content is not None:
         review.content = request.content
     if request.rating is not None:
@@ -103,7 +104,6 @@ def toggle_like_review(
     if not review:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
 
-    # The magic of SQLAlchemy Many-to-Many relationships:
     if current_user in review.liked_by:
         review.liked_by.remove(current_user)
         action = "unliked"

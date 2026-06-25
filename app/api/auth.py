@@ -1,13 +1,14 @@
-# app/api/auth.py
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordRequestForm # Add this import
+from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from datetime import timedelta
 
 from app.db.database import get_db
 from app.db.models import User
 from app.schemas.schemas import RegisterRequest, LoginRequest, Token
-from app.core.security import get_password_hash, verify_password, create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
+from app.core.rate_limit import limiter
+from app.core.security import get_password_hash, verify_password, create_access_token
+from app.core.config import settings
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -39,9 +40,10 @@ def register_user(request: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-def login_user(request: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    # 1. Find user by email (using request.username from the OAuth2 form)
-    user = db.query(User).filter(User.email == request.username).first()
+@limiter.limit("5/minute")
+def login_user(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    # 1. Find user by email
+    user = db.query(User).filter(User.email == form_data.username).first()
     if not user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -49,7 +51,7 @@ def login_user(request: OAuth2PasswordRequestForm = Depends(), db: Session = Dep
         )
 
     # 2. Verify password
-    if not verify_password(request.password, user.password):
+    if not verify_password(form_data.password, user.password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid email or password"
@@ -63,10 +65,9 @@ def login_user(request: OAuth2PasswordRequestForm = Depends(), db: Session = Dep
         )
 
     # 4. Generate JWT Token
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
-        data={"sub": str(user.id), "role": user.role.value},
-        expires_delta=access_token_expires
+        data={"sub": str(user.id)}, expires_delta=access_token_expires
     )
 
     return {"access_token": access_token, "token_type": "bearer"}

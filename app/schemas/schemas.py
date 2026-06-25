@@ -21,6 +21,15 @@ class Token(BaseModel):
     access_token: str
     token_type: str
 
+class UpdateUsernameRequest(BaseModel):
+    new_username: str = Field(..., min_length=3, max_length=50)
+
+class UpdatePasswordRequest(BaseModel):
+    old_password: str = Field(..., min_length=1)
+    new_password: str = Field(..., min_length=6)
+
+class RoleUpdateRequest(BaseModel):
+    role: str = Field(..., pattern="^(user|staff)$")
 
 # -----------------
 # GENRE SCHEMAS
@@ -31,7 +40,7 @@ class GenreRequest(BaseModel):
 
 class GenreResponse(GenreRequest):
     id: int
-    model_config = ConfigDict(from_attributes=True)  # Tells Pydantic to read SQLAlchemy objects
+    model_config = ConfigDict(from_attributes=True)
 
 
 # -----------------
@@ -39,8 +48,8 @@ class GenreResponse(GenreRequest):
 # -----------------
 class AuthorRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
-    bio: Optional[str] = None
-    dob: Optional[date] = None
+    bio: str = Field(..., min_length=10) # Made required
+    dob: date # Made required
 
 
 class AuthorResponse(AuthorRequest):
@@ -53,12 +62,12 @@ class AuthorResponse(AuthorRequest):
 # -----------------
 class BookRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
-    description: Optional[str] = None
-    pages: Optional[int] = Field(None, ge=1)
-    published_date: Optional[date] = None
-    cover_image: Optional[str] = None
-    author_ids: List[int] = []
-    genre_ids: List[int] = []
+    description: str = Field(..., min_length=10) # Made required
+    pages: int = Field(..., ge=1) # Made required
+    published_date: date # Made required
+    cover_image: str # Made required
+    author_ids: List[int] = Field(..., min_length=1)
+    genre_ids: List[int] = Field(..., min_length=1)
 
 
 class BookResponse(BaseModel):
