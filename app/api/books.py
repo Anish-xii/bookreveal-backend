@@ -1,5 +1,5 @@
 # app/api/books.py
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Response, UploadFile, File
 from sqlalchemy.orm import Session
 from sqlalchemy import asc, desc
 from typing import List, Optional
@@ -8,13 +8,14 @@ from app.db.database import get_db
 from app.db.models import Book, Author, Genre, User
 from app.schemas.schemas import BookRequest, BookResponse
 from app.api.deps import require_staff_or_admin
+from app.core.cloud_storage import upload_image_to_cloud
 
 router = APIRouter(prefix="/books", tags=["Books"])
 
 
 @router.get("/", response_model=List[BookResponse])
 def get_books(
-    response: Response, # Allows us to inject headers
+    response: Response,
     db: Session = Depends(get_db),
     # Query Parameters (frontend can ignore these, or append them like ?search=dune&limit=10)
     skip: int = Query(0, ge=0),
@@ -53,7 +54,7 @@ def get_books(
 
 @router.get("/{book_id}", response_model=BookResponse)
 def get_book(book_id: int, db: Session = Depends(get_db)):
-    """Public: Get a specific book by ID."""
+    """Public: Get details of a single book."""
     book = db.query(Book).filter(Book.id == book_id).first()
     if not book:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
@@ -98,3 +99,77 @@ def create_book(
     db.refresh(new_book)
 
     return new_book
+
+
+@router.post("/{book_id}/cover", response_model=BookResponse, status_code=status.HTTP_200_OK)
+async def upload_book_cover(
+        book_id: int,
+        file: UploadFile = File(...),
+        db: Session = Depends(get_db),
+        current_user: User = Depends(require_staff_or_admin)
+):
+    """Staff/Admin: Upload a cover image file for a book."""
+    book = db.query(Book).filter(Book.id == book_id).first()
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
+
+    # Validate file type
+    if not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File must be an image")
+
+    # Read the file and upload to Cloudinary
+    file_bytes = await file.read()
+    secure_url = upload_image_to_cloud(file_bytes, folder="book_covers")
+
+    # Update the database record
+    book.cover_image = secure_url
+    db.commit()
+    db.refresh(book)
+
+    return book
+
+@router.put("/{book_id}", response_model=BookResponse)
+def update_book(
+        book_id: int,
+        request: BookRequest,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(require_staff_or_admin)
+):
+    """Protected: Update a book and its relationships."""
+    book = db.query(Book).filter(Book.id == book_id).first()
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
+
+    # Update standard fields
+    book.title = request.title
+    book.description = request.description
+    book.pages = request.pages
+    book.published_date = request.published_date
+    book.cover_image = request.cover_image
+
+    # Update Many-to-Many relationships
+    authors = db.query(Author).filter(Author.id.in_(request.author_ids)).all()
+    genres = db.query(Genre).filter(Genre.id.in_(request.genre_ids)).all()
+
+    book.authors = authors
+    book.genres = genres
+
+    db.commit()
+    db.refresh(book)
+    return book
+
+
+@router.delete("/{book_id}", status_code=status.HTTP_200_OK)
+def delete_book(
+        book_id: int,
+        db: Session = Depends(get_db),
+        current_user: User = Depends(require_staff_or_admin)
+):
+    """Protected: Delete a book. Cascades to reviews and pivot tables."""
+    book = db.query(Book).filter(Book.id == book_id).first()
+    if not book:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
+
+    db.delete(book)
+    db.commit()
+    return {"message": "Book and all related data deleted successfully"}  # Matches api.test.js exactly
