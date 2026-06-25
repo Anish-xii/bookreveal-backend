@@ -31,6 +31,7 @@ jobs:
     - name: Run Tests
       env:
         # We provide fake environment variables just so the app can start up during tests
+        PYTHONPATH: .
         DATABASE_URL: sqlite:///./test.db
         SECRET_KEY: test_secret_key_for_github_actions
         ALGORITHM: HS256
