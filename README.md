@@ -31,15 +31,47 @@ FastAPI automatically generates interactive OpenAPI documentation. Once the serv
 * **Swagger UI:** `http://127.0.0.1:8000/docs`
 * **ReDoc:** `http://127.0.0.1:8000/redoc`
 
+
+
 ## Local Setup & Installation
 
-### 1. Clone the repository
+You can run this project using either **Docker (Recommended)** or a **Standard Python Environment**.
+
+### Option A: Run with Docker (Recommended)
+
+This method requires [Docker](https://docs.docker.com/get-docker/) and Docker Compose to be installed on your machine.
+
+**1. Clone the repository**
 ```bash
 git clone https://github.com/Anish-xii/bookreveal-backend.git
 cd bookreveal-backend
 ```
 
-### 2. Create a Virtual Environment & Install Dependencies
+**2. Environment Configuration**
+Create a `.env` file in the root directory. You can use the variables outlined in the Standard Environment setup below.
+
+**3. Build and Start the Containers**
+
+```bash
+docker-compose up --build
+```
+
+*Note: The Docker Compose setup automatically spins up the PostgreSQL database, applies all Alembic migrations, and starts the FastAPI server.*
+
+The API will be immediately available at `http://localhost:8000/docs`.
+
+---
+
+### Option B: Standard Python Environment
+
+**1. Clone the repository**
+
+```bash
+git clone [https://github.com/Anish-xii/bookreveal-backend.git](https://github.com/Anish-xii/bookreveal-backend.git)
+cd bookreveal-backend
+```
+
+**2. Create a Virtual Environment & Install Dependencies**
 
 ```bash
 python -m venv .venv
@@ -47,8 +79,7 @@ source .venv/bin/activate  # On Windows use: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Environment Configuration
-
+**3. Environment Configuration**
 Create a `.env` file in the root directory and add the following variables:
 
 ```env
@@ -70,21 +101,21 @@ CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
 ```
 
-### 4. Run Database Migrations
-
+**4. Run Database Migrations**
 Initialize the database tables using Alembic:
 
 ```bash
 alembic upgrade head
 ```
 
-### 5. Start the Server
+**5. Start the Server**
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
 The API will be available at `http://127.0.0.1:8000`.
+
 
 ## Testing
 
