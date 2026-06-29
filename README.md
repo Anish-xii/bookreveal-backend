@@ -24,6 +24,10 @@ A robust, production-ready RESTful API built with **FastAPI** for managing books
 *   **Testing:** Pytest & HTTPX
 *   **Authentication:** Python-JOSE (JWT) & Passlib (Bcrypt)
 
+## Database Schema
+<img width="2270" height="1608" alt="supabase-schema-ebmvqpzjmcthhmqxmoas" src="https://github.com/user-attachments/assets/e9cc5a2f-854d-4828-b36b-942b0d83eb68" />
+
+
 ## API Documentation
 
 FastAPI automatically generates interactive OpenAPI documentation. Once the server is running, you can access:
