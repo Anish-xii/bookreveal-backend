@@ -92,7 +92,7 @@ class BookResponse(BaseModel):
 class ReviewCreateRequest(BaseModel):
     book_id: int = Field(..., ge=1, validation_alias="bookId")
     content: Optional[str] = None
-    rating: Optional[int] = Field(None, ge=1, le=5)
+    rating: Optional[int] = Field(None, ge=0, le=5)
     parent_id: Optional[int] = Field(None, validation_alias="parentId")
 
     model_config = ConfigDict(populate_by_name=True)

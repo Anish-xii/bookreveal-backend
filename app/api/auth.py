@@ -40,34 +40,36 @@ def register_user(request: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=Token)
-@limiter.limit("5/minute")
-def login_user(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    # 1. Find user by email
-    user = db.query(User).filter(User.email == form_data.username).first()
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid email or password"
-        )
+@limiter.limit("10/minute")
+async def login_user(request: Request, db: Session = Depends(get_db)):
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        body = await request.json()
+        email = body.get("email")
+        password = body.get("password")
+    else:
+        form = await request.form()
+        email = form.get("username")
+        password = form.get("password")
 
-    # 2. Verify password
-    if not verify_password(form_data.password, user.password):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid email or password"
-        )
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not verify_password(password or "", user.password):
+        raise HTTPException(status_code=400, detail="Invalid email or password")
 
-    # 3. Check if user is blocked
     if user.is_blocked:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is blocked. Please contact support."
-        )
+        raise HTTPException(status_code=403, detail="Account is blocked. Please contact support.")
 
-    # 4. Generate JWT Token
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={"sub": str(user.id)}, expires_delta=access_token_expires
-    )
+    access_token = create_access_token(data={"sub": str(user.id)}, expires_delta=access_token_expires)
 
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "token": access_token,
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "role": user.role.value if hasattr(user.role, "value") else user.role,
+        },
+    }

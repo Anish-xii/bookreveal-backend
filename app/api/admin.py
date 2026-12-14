@@ -25,8 +25,18 @@ def get_users_list(skip: int = 0, limit: int = 100, db: Session = Depends(get_db
         query = query.filter(User.role == UserRole.user)
 
     users = query.offset(skip).limit(limit).all()
-    return [{"id": u.id, "username": u.username, "email": u.email, "role": u.role, "is_blocked": u.is_blocked} for u in
-            users]
+    return [
+        {
+            "id": u.id,
+            "username": u.username,
+            "email": u.email,
+            "role": u.role,
+            "is_blocked": u.is_blocked,
+            "isBlocked": u.is_blocked,
+            "createdAt": u.created_at,
+        }
+        for u in users
+    ]
 
 
 @router.patch("/users/{user_id}/block")
@@ -49,7 +59,10 @@ def toggle_block_user(user_id: int, db: Session = Depends(get_db),
     db.commit()
 
     state = "blocked" if target_user.is_blocked else "unblocked"
-    return {"message": f"User {target_user.email} successfully {state}"}
+    return {
+        "message": f"User {target_user.email} successfully {state}",
+        "isBlocked": target_user.is_blocked,
+    }
 
 
 @router.post("/staff", status_code=status.HTTP_201_CREATED)

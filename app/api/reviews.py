@@ -15,23 +15,26 @@ router = APIRouter(prefix="/reviews", tags=["Reviews"])
 def create_review(
         request: ReviewCreateRequest,
         db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user)  # Any logged-in user can review
+        current_user: User = Depends(get_current_user)
 ):
     """Create a new review or a reply to an existing review."""
-    # 1. Verify the book exists
     book = db.query(Book).filter(Book.id == request.book_id).first()
     if not book:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
 
-    # 2. If it's a reply, verify the parent review exists
     if request.parent_id:
         parent = db.query(Review).filter(Review.id == request.parent_id).first()
         if not parent:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parent review not found")
+        final_rating = None
+    else:
+        if not request.rating or request.rating < 1:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please select a star rating")
+        final_rating = request.rating
 
     new_review = Review(
         content=request.content,
-        rating=request.rating,
+        rating=final_rating,
         parent_id=request.parent_id,
         user_id=current_user.id,
         book_id=request.book_id
@@ -40,8 +43,8 @@ def create_review(
     db.add(new_review)
     db.commit()
     db.refresh(new_review)
+    new_review.likesCount = 0
     return new_review
-
 
 @router.put("/{review_id}", response_model=ReviewResponse)
 def update_review(
@@ -112,4 +115,4 @@ def toggle_like_review(
         action = "liked"
 
     db.commit()
-    return {"message": f"Review {action} successfully"}
+    return {"message": f"Review {action} successfully", "liked": action == "liked"}

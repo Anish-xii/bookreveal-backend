@@ -1,26 +1,31 @@
 # app/api/books.py
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Response, UploadFile, File
 from sqlalchemy.orm import Session
-from sqlalchemy import asc, desc
+from sqlalchemy import asc, desc, or_
 from typing import List, Optional
 
 from app.db.database import get_db
-from app.db.models import Book, Author, Genre, User
-from app.schemas.schemas import BookRequest, BookResponse
+from app.db.models import Book, Author, Genre, User, Review
+from app.schemas.schemas import BookRequest, BookResponse, ReviewResponse
 from app.api.deps import require_staff_or_admin
 from app.core.cloud_storage import upload_image_to_cloud
 
 router = APIRouter(prefix="/books", tags=["Books"])
+
+def attach_average_rating(book: Book) -> Book:
+    ratings = [r.rating for r in book.reviews if r.parent_id is None and r.rating is not None]
+    book.averageRating = round(sum(ratings) / len(ratings), 2) if ratings else 0.0
+    return book
 
 
 @router.get("/", response_model=List[BookResponse])
 def get_books(
     response: Response,
     db: Session = Depends(get_db),
-    # Query Parameters (frontend can ignore these, or append them like ?search=dune&limit=10)
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     search: Optional[str] = None,
+    genre: Optional[str] = None,
     genre_id: Optional[int] = None,
     sort_by: str = Query("created_at", pattern="^(created_at|title|published_date)$"),
     order: str = Query("desc", pattern="^(asc|desc)$")
@@ -28,15 +33,20 @@ def get_books(
     """Public: Get books with advanced filtering, sorting, and hidden pagination."""
     query = db.query(Book)
 
-    # 1. Searching & Filtering
+    # 1. Searching & Filtering (search matches book title OR author name)
     if search:
-        # ilike is case-insensitive search in PostgreSQL
-        query = query.filter(Book.title.ilike(f"%{search}%"))
+        query = query.filter(
+            or_(
+                Book.title.ilike(f"%{search}%"),
+                Book.authors.any(Author.name.ilike(f"%{search}%")),
+            )
+        )
+    if genre:
+        query = query.filter(Book.genres.any(Genre.name.ilike(genre)))
     if genre_id:
-        # SQLAlchemy magic to filter Many-to-Many relationships!
         query = query.filter(Book.genres.any(id=genre_id))
 
-    # 2. Total Count Header (Frontend uses this to calculate total pages)
+    # 2. Total Count Header
     total_count = query.count()
     response.headers["X-Total-Count"] = str(total_count)
 
@@ -47,9 +57,9 @@ def get_books(
     else:
         query = query.order_by(asc(sort_column))
 
-    # 4. Pagination
+    # 4. Pagination + compute averageRating
     books = query.offset(skip).limit(limit).all()
-    return books
+    return [attach_average_rating(b) for b in books]
 
 
 @router.get("/{book_id}", response_model=BookResponse)
@@ -58,7 +68,21 @@ def get_book(book_id: int, db: Session = Depends(get_db)):
     book = db.query(Book).filter(Book.id == book_id).first()
     if not book:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
-    return book
+    return attach_average_rating(book)
+
+
+@router.get("/{book_id}/reviews", response_model=List[ReviewResponse])
+def get_book_reviews(book_id: int, db: Session = Depends(get_db)):
+    """Public: Get top-level reviews and nested replies for a book."""
+    reviews = (
+        db.query(Review)
+        .filter(Review.book_id == book_id, Review.parent_id.is_(None))
+        .order_by(desc(Review.created_at))
+        .all()
+    )
+    for r in reviews:
+        r.likesCount = len(r.liked_by)
+    return reviews
 
 
 @router.post("/", response_model=BookResponse, status_code=status.HTTP_201_CREATED)
