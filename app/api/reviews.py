@@ -1,6 +1,6 @@
 # app/api/reviews.py
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from typing import List
 
 from app.db.database import get_db
@@ -42,10 +42,20 @@ def create_review(
 
     db.add(new_review)
     db.commit()
-    db.refresh(new_review)
-    new_review.likesCount = 0
-    return new_review
-
+    
+    saved_review = (
+        db.query(Review)
+        .options(
+            selectinload(Review.user),
+            selectinload(Review.replies).selectinload(Review.user),
+            selectinload(Review.liked_by),
+        )
+        .filter(Review.id == new_review.id)
+        .first()
+    )
+    saved_review.likesCount = 0
+    return saved_review
+    
 @router.put("/{review_id}", response_model=ReviewResponse)
 def update_review(
         review_id: int,
