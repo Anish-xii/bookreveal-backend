@@ -14,7 +14,7 @@ from app.core.rate_limit import limiter
 app = FastAPI(
     title="Book Review & Management API",
     description="API for managing books, authors, genres, user reviews, and collections.",
-    version="1.0.0"
+    version="1.0.0",
 )
 
 app.state.limiter = limiter

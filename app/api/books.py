@@ -18,7 +18,7 @@ def attach_average_rating(book: Book) -> Book:
     return book
 
 
-@router.get("/", response_model=List[BookResponse])
+@router.get("", response_model=List[BookResponse])
 def get_books(
     response: Response,
     db: Session = Depends(get_db),
@@ -85,7 +85,7 @@ def get_book_reviews(book_id: int, db: Session = Depends(get_db)):
     return reviews
 
 
-@router.post("/", response_model=BookResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=BookResponse, status_code=status.HTTP_201_CREATED)
 def create_book(
         request: BookRequest,
         db: Session = Depends(get_db),

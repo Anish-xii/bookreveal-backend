@@ -11,7 +11,7 @@ from app.api.deps import get_current_user
 router = APIRouter(prefix="/reviews", tags=["Reviews"])
 
 
-@router.post("/", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
 def create_review(
         request: ReviewCreateRequest,
         db: Session = Depends(get_db),

@@ -10,13 +10,13 @@ from app.api.deps import require_staff_or_admin
 
 router = APIRouter(prefix="/authors", tags=["Authors"])
 
-@router.get("/", response_model=List[AuthorResponse])
+@router.get("", response_model=List[AuthorResponse])
 def get_authors(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     """Publicly accessible: Get a list of authors."""
     authors = db.query(Author).offset(skip).limit(limit).all()
     return authors
 
-@router.post("/", response_model=AuthorResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=AuthorResponse, status_code=status.HTTP_201_CREATED)
 def create_author(
     request: AuthorRequest,
     db: Session = Depends(get_db),
