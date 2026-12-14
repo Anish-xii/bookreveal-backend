@@ -1,6 +1,6 @@
 # app/api/books.py
 from fastapi import APIRouter, Depends, HTTPException, status, Query, Response, UploadFile, File
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import asc, desc, or_
 from typing import List, Optional
 
@@ -31,7 +31,11 @@ def get_books(
     order: str = Query("desc", pattern="^(asc|desc)$")
 ):
     """Public: Get books with advanced filtering, sorting, and hidden pagination."""
-    query = db.query(Book)
+    query = db.query(Book).options(
+        selectinload(Book.authors),
+        selectinload(Book.genres),
+        selectinload(Book.reviews),
+    )
 
     # 1. Searching & Filtering (search matches book title OR author name)
     if search:
@@ -65,7 +69,16 @@ def get_books(
 @router.get("/{book_id}", response_model=BookResponse)
 def get_book(book_id: int, db: Session = Depends(get_db)):
     """Public: Get details of a single book."""
-    book = db.query(Book).filter(Book.id == book_id).first()
+    book = (
+    db.query(Book)
+    .options(
+        selectinload(Book.authors),
+        selectinload(Book.genres),
+        selectinload(Book.reviews),
+    )
+    .filter(Book.id == book_id)
+    .first()
+    )
     if not book:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
     return attach_average_rating(book)
@@ -75,10 +88,15 @@ def get_book(book_id: int, db: Session = Depends(get_db)):
 def get_book_reviews(book_id: int, db: Session = Depends(get_db)):
     """Public: Get top-level reviews and nested replies for a book."""
     reviews = (
-        db.query(Review)
-        .filter(Review.book_id == book_id, Review.parent_id.is_(None))
-        .order_by(desc(Review.created_at))
-        .all()
+    db.query(Review)
+    .options(
+        selectinload(Review.user),
+        selectinload(Review.replies).selectinload(Review.user),
+        selectinload(Review.liked_by),
+    )
+    .filter(Review.book_id == book_id, Review.parent_id.is_(None))
+    .order_by(desc(Review.created_at))
+    .all()
     )
     for r in reviews:
         r.likesCount = len(r.liked_by)
