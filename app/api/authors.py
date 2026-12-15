@@ -6,7 +6,7 @@ from typing import List
 from app.db.database import get_db
 from app.db.models import Author, User
 from app.schemas.schemas import AuthorRequest, AuthorResponse
-from app.api.deps import require_staff_or_admin
+from app.api.deps import require_staff_or_admin, prevent_demo_delete
 
 router = APIRouter(prefix="/authors", tags=["Authors"])
 
@@ -68,7 +68,7 @@ def update_author(
 def delete_author(
         author_id: int,
         db: Session = Depends(get_db),
-        current_user: User = Depends(require_staff_or_admin)
+        current_user: User = Depends(prevent_demo_delete)
 ):
     """Staff/Admin: Delete an author. Prevent deletion if linked to books."""
     author = db.query(Author).filter(Author.id == author_id).first()

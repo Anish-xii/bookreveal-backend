@@ -7,7 +7,7 @@ from typing import List, Optional
 from app.db.database import get_db
 from app.db.models import Book, Author, Genre, User, Review
 from app.schemas.schemas import BookRequest, BookResponse, ReviewResponse
-from app.api.deps import require_staff_or_admin
+from app.api.deps import require_staff_or_admin, prevent_demo_delete
 from app.core.cloud_storage import upload_image_to_cloud
 
 router = APIRouter(prefix="/books", tags=["Books"])
@@ -205,7 +205,7 @@ def update_book(
 def delete_book(
         book_id: int,
         db: Session = Depends(get_db),
-        current_user: User = Depends(require_staff_or_admin)
+        current_user: User = Depends(prevent_demo_delete)
 ):
     """Protected: Delete a book. Cascades to reviews and pivot tables."""
     book = db.query(Book).filter(Book.id == book_id).first()

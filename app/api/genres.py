@@ -6,7 +6,7 @@ from typing import List
 from app.db.database import get_db
 from app.db.models import Genre, User
 from app.schemas.schemas import GenreRequest, GenreResponse
-from app.api.deps import require_staff_or_admin
+from app.api.deps import require_staff_or_admin, prevent_demo_delete
 
 router = APIRouter(prefix="/genres", tags=["Genres"])
 
@@ -58,7 +58,7 @@ def update_genre(
 def delete_genre(
         genre_id: int,
         db: Session = Depends(get_db),
-        current_user: User = Depends(require_staff_or_admin)
+        current_user: User = Depends(prevent_demo_delete)
 ):
     """Protected: Delete a genre. Prevent deletion if linked to books."""
     genre = db.query(Genre).filter(Genre.id == genre_id).first()

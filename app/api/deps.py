@@ -51,3 +51,15 @@ def require_admin(current_user: User = Depends(get_current_user)):
             detail="Operation not permitted. Admin access required."
         )
     return current_user
+
+
+DEMO_STAFF_EMAIL = "xuser@g.com"
+
+def prevent_demo_delete(current_user: User = Depends(require_staff_or_admin)):
+    """Block delete actions for the public CV demo staff account."""
+    if current_user.email.lower() == DEMO_STAFF_EMAIL:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo account restriction: Deleting books, authors, or genres is disabled on the demo account.",
+        )
+    return current_user
