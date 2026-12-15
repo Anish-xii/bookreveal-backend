@@ -152,12 +152,3 @@ The test suite uses an isolated SQLite database so you can verify auth, RBAC, re
 python -m pytest -v
 
 ```
-
-
-
-### Two Quick Things to Fill In Before Committing
-1. Replace `<your-backend-project>.vercel.app/docs` under **Live Links & Demo Access** with your actual backend Vercel URL.
-2. Replace `<your-demo-staff-password>` with the real password for `staff1@test.com` (make sure `staff1@test.com` exists in your live Supabase database with `role = 'staff'`).
-
-
-
