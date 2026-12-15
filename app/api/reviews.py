@@ -13,36 +13,71 @@ router = APIRouter(prefix="/reviews", tags=["Reviews"])
 
 @router.post("", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
 def create_review(
-        request: ReviewCreateRequest,
-        db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+    review_data: ReviewCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    """Create a new review or a reply to an existing review."""
-    book = db.query(Book).filter(Book.id == request.book_id).first()
+    book = db.query(Book).filter(Book.id == review_data.book_id).first()
     if not book:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Book not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Book not found.",
+        )
 
-    if request.parent_id:
-        parent = db.query(Review).filter(Review.id == request.parent_id).first()
-        if not parent:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Parent review not found")
-        final_rating = None
+    if review_data.parent_id is None:
+        # Top-level review: 1 per user per book, rating required (1-5), text optional
+        if review_data.rating is None or review_data.rating < 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Please select a rating between 1 and 5 stars.",
+            )
+
+        existing_review = (
+            db.query(Review)
+            .filter(
+                Review.book_id == review_data.book_id,
+                Review.user_id == current_user.id,
+                Review.parent_id.is_(None),
+            )
+            .first()
+        )
+        if existing_review:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="You have already reviewed this book. You can edit or delete your existing review.",
+            )
     else:
-        if not request.rating or request.rating < 1:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please select a star rating")
-        final_rating = request.rating
+        # Reply: unlimited allowed, text required, no star rating
+        if not review_data.content or not review_data.content.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Reply cannot be empty.",
+            )
+        parent_review = (
+            db.query(Review)
+            .filter(
+                Review.id == review_data.parent_id,
+                Review.book_id == review_data.book_id,
+            )
+            .first()
+        )
+        if not parent_review:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Parent review not found.",
+            )
+        review_data.rating = None
 
     new_review = Review(
-        content=request.content,
-        rating=final_rating,
-        parent_id=request.parent_id,
+        book_id=review_data.book_id,
         user_id=current_user.id,
-        book_id=request.book_id
+        content=review_data.content.strip() if review_data.content else None,
+        rating=review_data.rating,
+        parent_id=review_data.parent_id,
     )
-
     db.add(new_review)
     db.commit()
-    
+
     saved_review = (
         db.query(Review)
         .options(
@@ -55,7 +90,8 @@ def create_review(
     )
     saved_review.likesCount = 0
     return saved_review
-    
+
+
 @router.put("/{review_id}", response_model=ReviewResponse)
 def update_review(
         review_id: int,
@@ -119,10 +155,16 @@ def toggle_like_review(
 
     if current_user in review.liked_by:
         review.liked_by.remove(current_user)
-        action = "unliked"
+        liked = False
+        msg = "Review unliked successfully"
     else:
         review.liked_by.append(current_user)
-        action = "liked"
-
+        liked = True
+        msg = "Review liked successfully"
+    
     db.commit()
-    return {"message": f"Review {action} successfully", "liked": action == "liked"}
+    return {
+        "message": msg,
+        "liked": liked,
+        "likesCount": len(review.liked_by),
+    }

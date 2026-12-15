@@ -66,7 +66,7 @@ class Book(Base):
     description = Column(Text, nullable=True)
     pages = Column(Integer, nullable=True)
     published_date = Column(Date, nullable=True)
-    cover_image = Column(String(255), nullable=True)
+    cover_image = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
@@ -114,5 +114,6 @@ class Review(Base):
 
     user = relationship("User", back_populates="reviews")
     book = relationship("Book", back_populates="reviews")
-    replies = relationship("Review", backref="parent", remote_side=[id])
+    parent = relationship("Review", remote_side=[id], back_populates="replies")
+    replies = relationship("Review", back_populates="parent", cascade="all, delete-orphan")
     liked_by = relationship("User", secondary=review_likes, back_populates="liked_reviews")

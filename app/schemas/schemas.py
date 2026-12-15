@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr, Field, ConfigDict, computed_field
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, computed_field, field_validator
 from typing import Optional, List
 from datetime import date, datetime
 
@@ -125,3 +125,8 @@ class ReviewResponse(BaseModel):
     likesCount: int = 0
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    @field_validator("replies", mode="before")
+    @classmethod
+    def coerce_none_replies(cls, v):
+        return [] if v is None else v
